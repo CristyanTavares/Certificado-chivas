@@ -1,4 +1,4 @@
-import { certificate, wallpaper, models } from './certificate.js'
+import { certificate, models } from './certificate.js'
 import { questions } from './content.js'
 import { campaign } from './campaign.js'
 import { penalty, shoot } from './penalty.js'
@@ -7,7 +7,7 @@ const app = document.querySelector('#app')
 const modal = document.querySelector('#modal')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const key = 'adn-rojiblanco-v1'
-const demo = !campaign.checkout || !campaign.orders
+const isDemo = () => !campaign.checkout[state.model]
 const labels = ['', 'Pregunta 1 de 3','Pregunta 2 de 3','Pregunta 3 de 3','Tu resultado','Elige tu modelo','Tu oferta']
 const discount = Math.round(100*(1-campaign.offer/campaign.regular))
 const money = price => '$'+price.toLocaleString('es-MX')+' MXN'
@@ -25,7 +25,7 @@ function svg(id) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon[id]}</svg>`
 }
 function emptyState() {
-  return {step:0, answers:[], name:'', model:null, sound:false, redeemed:0,
+  return {step:0, answers:[], name:'', model:null, redeemed:0,
     date:new Date().toLocaleDateString('es-MX',{timeZone:'America/Mexico_City',day:'2-digit',month:'2-digit',year:'numeric'}),
     serial:'RJ-'+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0')}
 }
@@ -37,24 +37,43 @@ function save() {
 const selected = () => state.answers.map((id,i) => questions[i].options[id])
 const crest = '<img class="crest" src="assets/escudo.svg" alt="Club Deportivo Guadalajara">'
 const arrow = svg('next')
-let audio
-function play(win=false) {
-  if (!state.sound || !window.AudioContext) return
-  audio ??= new AudioContext()
-  audio.resume()
-  const start = audio.currentTime
-  const notes = win ? [392,523,659,784,659,784] : [523,659]
-  notes.forEach((frequency,i) => {
-    const tone = audio.createOscillator()
-    const gain = audio.createGain()
-    const t = start+i*.09
-    tone.frequency.value = frequency
-    tone.connect(gain).connect(audio.destination)
-    gain.gain.setValueAtTime(.08,t)
-    gain.gain.exponentialRampToValueAtTime(.001,t+.28)
-    tone.start(t)
-    tone.stop(t+.29)
-  })
+// Un solo audio fuera de #app para conservar la posición entre preguntas.
+const anthem = new Audio()
+anthem.preload = 'none'
+anthem.loop = true
+anthem.src = campaign.anthem
+
+function soundButton(home=false) {
+  const label = anthem.paused ? 'Escuchar el himno de Chivas' : 'Pausar el himno de Chivas'
+  return `<button class="square${home?' sound-home':''}" data-action="sound" aria-label="${label}" title="${label}" aria-pressed="${!anthem.paused}">${svg(anthem.paused?'silent':'sound')}</button>`
+}
+function syncSound() {
+  const button = app.querySelector('[data-action="sound"]')
+  if (!button) return
+  const label = anthem.paused ? 'Escuchar el himno de Chivas' : 'Pausar el himno de Chivas'
+  button.innerHTML = svg(anthem.paused?'silent':'sound')
+  button.title = label
+  button.setAttribute('aria-label',label)
+  button.setAttribute('aria-pressed',!anthem.paused)
+}
+anthem.addEventListener('play',syncSound)
+anthem.addEventListener('pause',syncSound)
+
+async function toggleSound() {
+  if (!anthem.paused) return anthem.pause()
+  try {
+    await anthem.play()
+  } catch (error) {
+    if (error.name==='AbortError') return
+    anthem.pause()
+    syncSound()
+    const notice = document.createElement('p')
+    notice.className='sound-notice'
+    notice.setAttribute('role','status')
+    notice.textContent='No se pudo reproducir el himno. Inténtalo de nuevo.'
+    document.body.append(notice)
+    setTimeout(()=>notice.remove(),3500)
+  }
 }
 function celebrate() {
   if (reduced.matches) return
@@ -71,6 +90,7 @@ function celebrate() {
 }
 function landing() {
   return `<section class="landing">
+    ${soundButton(true)}
     ${crest}
     <div class="edition"><span>Edición conmemorativa 2026</span></div>
     <h1><span>ADN</span> <strong>ROJIBLANCO</strong></h1>
@@ -88,7 +108,7 @@ function header() {
     <button class="square" data-action="back" aria-label="Volver">${svg('back')}</button>
     <div class="progress"><b>${labels[state.step]}</b>
     <div class="track" role="progressbar" aria-label="Avance" aria-valuenow="${state.step}" aria-valuemax="6"><i style="width:${100*state.step/6}%"></i></div></div>
-    <button class="square" data-action="sound" aria-label="Sonido" aria-pressed="${state.sound}">${svg(state.sound?'sound':'silent')}</button>
+    ${soundButton()}
   </header>`
 }
 function question() {
@@ -121,7 +141,7 @@ function result() {
     </form></section>`
 }
 function preview(i) {
-  return `<canvas width="900" height="600" data-model="${i}" aria-label="Certificado ${models[i][0]}"></canvas>`
+  return `<canvas width="900" height="600" data-model="${i}" aria-label="Muestra con marca de agua de ${models[i][0]}"></canvas>`
 }
 function gallery() {
   const recommended = [0,2,1,3][state.answers[0]]
@@ -180,24 +200,24 @@ function offer() {
   const raffle = campaign.giveaway
   return `<section class="offer">
     ${preview(state.model)}
-    <h2>¡Felicidades, Chivahermano!<em>Tu certificado está listo</em></h2>
+    <h2>¡Felicidades, Chivahermano!<em>Así se verá tu certificado</em></h2>
     <div class="price">
       <div>De <s>${money(campaign.regular)}</s> a solo</div>
       <strong>${money(campaign.offer)}</strong>
       <b>${discount}% de descuento · Pago único</b>
     </div>
-    <div class="timer"></div>
+    ${isDemo()?'<div class="timer"></div>':''}
     <div class="benefits">
       <h3>¿Qué incluye?</h3>
-      <ul><li>Tu certificado con el nombre que elegiste.</li>
-      <li>Archivo digital listo para imprimir y enmarcar.</li>
+      <ul><li>Certificado en PDF sin marca de agua.</li>
+      <li>Después del pago, elige tu modelo y vuelve a escribir tu nombre para descargarlo.</li>
       <li>Folio conmemorativo individual.</li>
       <li class="bonus">Un bono sorpresa por tu gol.</li></ul>
       ${raffle?`<h3>${raffle.title}</h3><ul>${raffle.prizes.map(item=>'<li>'+item+'</li>').join('')}</ul>
         <a href="${raffle.rules}" target="_blank" rel="noopener">Ver bases del sorteo</a>`:''}
     </div>
-    <button class="primary" data-action="checkout">Recibir mi certificado ${arrow}</button>
-    <small>${demo?'Demostración · Sin cargos ni pagos reales':'Pago seguro · Entrega digital'}</small>
+    <button class="primary" data-action="checkout">${isDemo()?'Ver mi certificado':'Ir al pago'} ${arrow}</button>
+    <small>${isDemo()?'Demostración · Sin cargos ni pagos reales':'Pago seguro · Entrega digital'}</small>
     <button class="link" data-action="back">Elegir otro modelo</button>
     <footer>Producto digital conmemorativo e independiente, sin afiliación oficial con el Club Deportivo Guadalajara.</footer>
     <button class="link" data-action="reset">Volver a hacer el test</button>
@@ -214,58 +234,19 @@ function tick() {
     'Terminó el tiempo del bono. Tu descuento sigue vigente.'
   app.querySelector('.bonus').hidden = ms<=0
 }
-function download(button,canvas,name) {
-  canvas.toBlob(blob=>{
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = name+'.png'
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(url),30000)
-    button.disabled = false
-  })
-}
-async function getFile(button) {
-  button.disabled=true
-  const bonus = button.dataset.action==='wallpaper'
-  const canvas = document.createElement('canvas')
-  try {
-    if (bonus) await wallpaper(canvas,state.name)
-    else await certificate(canvas,state.model,state.name,state.serial,state.date,3000)
-    download(button, canvas, bonus?'fondo-rojiblanco':'certificado-'+state.serial)
-  } catch {
-    button.disabled=false
-    modal.querySelector('[role=status]').textContent='La descarga falló. Inténtalo de nuevo.'
-  }
-}
-async function checkout() {
-  if(demo) {
-    openModal(`<button data-action="close" class="square close" aria-label="Cerrar">${svg('close')}</button>
-      <h2 id="modal-title">¡Tu certificado está listo!</h2>
-      <p>Demostración gratuita. No se realizará ningún cobro.</p>
-      ${preview(state.model)}
-      <button class="primary" data-action="download">Descargar certificado</button>
-      ${remaining()>0?'<button class="link" data-action="wallpaper">🎁 Descargar mi fondo de pantalla</button>':''}
-      <p role="status"></p>
-      <button class="link" data-action="reset">Volver a hacer el test</button>`,'delivery')
+function checkout() {
+  if(isDemo()) {
+    location.assign('/descarga/?demo=1&solo=1')
     return
   }
-  const button = app.querySelector('[data-action="checkout"]')
-  button.disabled = true
   try {
-    const response = await fetch(campaign.orders, {method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name:state.name,model:state.model,answers:state.answers,serial:state.serial,redeemed:state.redeemed})})
-    if (!response.ok) throw new Error()
-    const {id} = await response.json()
-    const url = new URL(campaign.checkout)
-    if (url.protocol!=='https:' || !id) throw new Error()
-    url.searchParams.set('src',id)
+    const url = new URL(campaign.checkout[state.model])
+    if (url.protocol!=='https:') throw new Error()
     for(const [key,value] of new URLSearchParams(location.search)) {
       if (/^utm_(source|medium|campaign|content|term)$/.test(key)) url.searchParams.set(key,value)
     }
     location.assign(url)
   } catch {
-    button.disabled = false
     openModal('<h2 id="modal-title">No se pudo abrir el pago</h2><button class="link" data-action="close">Volver a intentarlo</button>','error')
   }
 }
@@ -282,7 +263,7 @@ function render() {
   if (step===5) updateChoice()
   if (step===6) {
     if(!state.redeemed) openModal(penalty(),'game')
-    else {
+    else if(isDemo()) {
       tick()
       interval = setInterval(tick,1000)
     }
@@ -307,16 +288,25 @@ function transition(step) {
   const phrases = revealing ? selected().map((a,i)=>questions[i].attribute+' · '+a[2]) :
     ['Personalizando tu certificado…','Registrando tu ADN rojiblanco…','Preparando tu sorpresa…']
   app.innerHTML = `<section class="loading" role="status">
-    <div class="ring">${crest}</div>
+    ${revealing?`<div class="clip">${crest}<video muted playsinline loop autoplay aria-label="Javier Hernández, Chicharito, con la camiseta de Chivas"></video></div>
+      <a class="credit" href="https://tenor.com/view/dealwithit-chicharito-soccer-mexico-gif-5537903" target="_blank" rel="noopener">Chicharito · Tenor</a>`:`<div class="ring">${crest}</div>`}
     <h2>${revealing?'Descubriendo tu ADN rojiblanco':'Preparando tu certificado'}</h2>
     <p></p></section>`
   window.scrollTo(0,0)
+  if(revealing){
+    const clip=app.querySelector('video')
+    clip.muted=true
+    clip.onplaying=()=>clip.classList.add('playing')
+    clip.onerror=()=>{app.querySelector('.credit')?.remove()}
+    clip.src=campaign.video
+    clip.play().catch(()=>{})
+  }
   app.querySelector('p').textContent=phrases[0]
   let i=0
   interval = setInterval(()=>{
     if (++i<phrases.length) app.querySelector('p').textContent=phrases[i]
-    else { go(step); if(revealing){play(true); celebrate()} }
-  },800)
+    else { go(step); if(revealing) celebrate() }
+  },revealing?1350:800)
 }
 function answer(button) {
   const index = state.step-1
@@ -327,7 +317,6 @@ function answer(button) {
   })
   app.querySelector('.progress b').textContent='✓ '+questions[index].options[id][2]
   state.answers[index]=id
-  play()
   pending=setTimeout(()=>index===2?transition(4):go(state.step+1),reduced.matches?0:460)
 }
 app.addEventListener('submit',e=>{
@@ -344,6 +333,7 @@ app.addEventListener('submit',e=>{
   go(5)
 })
 app.addEventListener('input', e=>{
+  if(e.target.id!=='name') return
   app.querySelector('#error').textContent=''
   e.target.removeAttribute('aria-invalid')
   state.name=e.target.value
@@ -364,7 +354,6 @@ document.addEventListener('click',e=>{
     state.model=Number(data.select)
     save()
     updateChoice()
-    play()
   }
   if ('zoom' in data) return zoom(Number(data.zoom))
   if ('accept' in data) {
@@ -375,19 +364,12 @@ document.addEventListener('click',e=>{
   if ('kick' in data) {
     shoot(modal.querySelector('.pitch'),Number(data.kick))
     modal.querySelector('[role=status]').textContent='¡Gooooool!'
-    play(true)
     pending = setTimeout(prize,reduced.matches?0:1300)
   }
   switch(data.action) {
     case 'start': go(1); break
     case 'back': go(state.step-1); break
-    case 'sound':
-      state.sound=!state.sound
-      button.innerHTML=svg(state.sound?'sound':'silent')
-      button.setAttribute('aria-pressed',state.sound)
-      play()
-      save()
-      break
+    case 'sound': toggleSound(); break
     case 'continue': transition(6); break
     case 'close': modal.close(); break
     case 'redeem':
@@ -396,8 +378,7 @@ document.addEventListener('click',e=>{
       app.querySelector('.price').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
       break
     case 'checkout': checkout(); break
-    case 'download': case 'wallpaper': getFile(button); break
-    case 'reset': state=emptyState(); go(0); break
+    case 'reset': anthem.pause(); anthem.currentTime=0; state=emptyState(); go(0); break
   }
 })
 render()
