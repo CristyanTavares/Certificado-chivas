@@ -1,3 +1,13 @@
+export const editionYear = 2027
+
+export function certificateDate(sample = false) {
+  const today = new Date().toLocaleDateString('es-MX', {
+    timeZone:'America/Mexico_City', day:'2-digit', month:'2-digit', year:'numeric'
+  })
+  if (!sample) return today
+  return today.replace(/\d{4}$/, String(editionYear)).replace('29/02/2027','28/02/2027')
+}
+
 export const models = [
   ['Clásico', 'Elegancia y tradición.', 'CHIVAHERMANO'],
   ['Rebaño Sagrado', 'El orgullo de ser de Chivas.', 'REBAÑO SAGRADO'],

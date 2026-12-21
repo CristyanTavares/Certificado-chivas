@@ -7,7 +7,7 @@ O comprador acessa uma única página em `/descarga/`. Ele informa o e-mail da c
 1. Cadastre um produto para o certificado individual. Configure quatro ofertas de mesmo preço com códigos diferentes. A oferta padrão pode ser uma delas se tiver código próprio. Guarde os links de checkout completos e os respectivos códigos.
 2. Cadastre a credencial e a coleção como dois produtos separados. Ative os dois como order bumps nos checkouts das quatro ofertas. A coleção agrupa os quatro modelos em um PDF de quatro páginas.
 3. Configure o mesmo endereço HTTPS terminado em `/descarga/` para o retorno de pagamento aprovado. Inclua esse link também nas instruções de acesso de cada produto para quem pagar mais tarde ou voltar em outro dispositivo. Oriente o cliente a ter o e-mail e o código HP do comprovante em mãos. Guarde o ZIP do projeto em local privado.
-4. No arquivo `public/campaign.js`, substitua os quatro campos vazios de `checkout` pelos links na ordem abaixo. Ajuste os preços em MXN para os valores reais. A demonstração usa 49 MXN. Cada campo vazio mantém o respectivo modelo em demonstração com marca d’água. O checkout recebe os parâmetros UTM usuais.
+4. No arquivo `public/campaign.js`, substitua os quatro campos vazios de `checkout` pelos links na ordem abaixo. Ajuste os preços em MXN para os valores reais. O preço de venda da edição 2027 é 49 MXN. Configure esse valor em cada uma das quatro ofertas na Hotmart. Cada campo vazio mantém o respectivo modelo em demonstração com marca d’água. O checkout recebe os parâmetros UTM usuais.
 
 | Posição | Oferta do certificado individual | Variável do código da oferta na Vercel |
 |---|---|---|

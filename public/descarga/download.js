@@ -1,4 +1,4 @@
-import { models, certificate, wallpaper, clearArtwork } from '../certificate.js'
+import { models, certificate, wallpaper, clearArtwork, certificateDate } from '../certificate.js'
 
 const $=selector=>document.querySelector(selector)
 const access=$('#access')
@@ -21,7 +21,7 @@ if(!demo && location.search) history.replaceState(null,'',location.pathname)
 let quiz={}
 try {quiz=JSON.parse(sessionStorage.getItem('adn-rojiblanco-v1')||'{}') || {}}catch{}
 const serial=quiz.serial && /^RJ-\d{10}$/.test(quiz.serial)?quiz.serial:'RJ-'+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0')
-const date=new Date().toLocaleDateString('es-MX',{timeZone:'America/Mexico_City',day:'2-digit',month:'2-digit',year:'numeric'})
+const date=certificateDate(demo)
 const name=()=>field.value.trim().normalize('NFC').replace(/\s+/gu,' ')
 const products=['Clásico','Rebaño Sagrado','Pasión eterna','De corazón','Colección','Credencial']
 let granted=[],images={},selected,photo=null,revision=0

@@ -1,4 +1,4 @@
-import { certificate, models } from './certificate.js'
+import { certificate, models, certificateDate, editionYear } from './certificate.js'
 import { questions } from './content.js'
 import { campaign } from './campaign.js'
 import { penalty, shoot } from './penalty.js'
@@ -26,7 +26,6 @@ function svg(id) {
 }
 function emptyState() {
   return {step:0, answers:[], name:'', model:null, redeemed:0,
-    date:new Date().toLocaleDateString('es-MX',{timeZone:'America/Mexico_City',day:'2-digit',month:'2-digit',year:'numeric'}),
     serial:'RJ-'+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0')}
 }
 let state = emptyState()
@@ -92,7 +91,7 @@ function landing() {
   return `<section class="landing">
     ${soundButton(true)}
     ${crest}
-    <div class="edition"><span>Edición conmemorativa 2026</span></div>
+    <div class="edition"><span>Edición conmemorativa ${editionYear}</span></div>
     <h1><span>ADN</span> <strong>ROJIBLANCO</strong></h1>
     <p class="motto">Chivas es más que mi equipo.<br>Es parte de quien soy.</p>
     <div class="fan" role="img" aria-label="Certificados personalizados de Chivahermano">
@@ -167,7 +166,7 @@ function updateChoice() {
 }
 function drawPreviews(host) {
   for (const canvas of host.querySelectorAll('canvas[data-model]')) {
-    certificate(canvas,Number(canvas.dataset.model),state.name,state.serial,state.date,host===modal?2100:1200)
+    certificate(canvas,Number(canvas.dataset.model),state.name,state.serial,certificateDate(true),host===modal?2100:1200)
       .catch(()=>{ canvas.replaceWith('No se pudo cargar el certificado. Recarga la página para volver a intentarlo.') })
   }
 }
