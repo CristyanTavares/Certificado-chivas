@@ -43,49 +43,66 @@ anthem.loop = true
 anthem.volume = 0.7
 anthem.src = campaign.anthem
 let userPausedSound = false
+let anthemUnlocked = false
+const unlockEvents = ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown']
 
+function removeUnlock() {
+  for (const type of unlockEvents) {
+    window.removeEventListener(type, unlockAnthem, true)
+  }
+}
+function addUnlock() {
+  for (const type of unlockEvents) {
+    window.addEventListener(type, unlockAnthem, {capture: true, passive: true})
+  }
+}
+function markUnlocked() {
+  anthemUnlocked = true
+  removeUnlock()
+  syncSound()
+}
 function soundButton(home=false) {
-  const label = anthem.paused ? 'Escuchar el himno de Chivas' : 'Pausar el himno de Chivas'
-  return `<button class="square${home?' sound-home':''}" data-action="sound" aria-label="${label}" title="${label}" aria-pressed="${!anthem.paused}">${svg(anthem.paused?'silent':'sound')}</button>`
+  const playing = !anthem.paused
+  const label = playing ? 'Pausar el himno de Chivas' : 'Escuchar el himno de Chivas'
+  return `<button class="square${home?' sound-home':''}" data-action="sound" aria-label="${label}" title="${label}" aria-pressed="${playing}">${svg(playing?'sound':'silent')}</button>`
 }
 function syncSound() {
   const button = app.querySelector('[data-action="sound"]')
   if (!button) return
-  const label = anthem.paused ? 'Escuchar el himno de Chivas' : 'Pausar el himno de Chivas'
-  button.innerHTML = svg(anthem.paused?'silent':'sound')
+  const playing = !anthem.paused
+  const label = playing ? 'Pausar el himno de Chivas' : 'Escuchar el himno de Chivas'
+  button.innerHTML = svg(playing?'sound':'silent')
   button.title = label
   button.setAttribute('aria-label',label)
-  button.setAttribute('aria-pressed',!anthem.paused)
+  button.setAttribute('aria-pressed',playing)
 }
-anthem.addEventListener('play',syncSound)
-anthem.addEventListener('pause',syncSound)
+anthem.addEventListener('play', syncSound)
+anthem.addEventListener('playing', markUnlocked)
+anthem.addEventListener('pause', syncSound)
 
 function unlockAnthem(event) {
+  if (userPausedSound || anthemUnlocked) return removeUnlock()
   if (event.target?.closest?.('[data-action="sound"]')) return
-  document.removeEventListener('pointerdown', unlockAnthem)
-  document.removeEventListener('keydown', unlockAnthem)
-  if (!userPausedSound && anthem.paused) anthem.play().catch(()=>{})
+  anthem.volume = 0.7
+  anthem.play().then(markUnlocked).catch(() => syncSound())
 }
-async function startAnthem() {
-  if (userPausedSound || !anthem.paused) return
-  try {
-    await anthem.play()
-  } catch (error) {
-    if (error.name !== 'NotAllowedError') return
-    document.addEventListener('pointerdown', unlockAnthem)
-    document.addEventListener('keydown', unlockAnthem)
-  }
+function startAnthem() {
+  if (userPausedSound || anthemUnlocked) return
+  addUnlock()
+  anthem.volume = 0.7
+  anthem.play().then(markUnlocked).catch(() => syncSound())
 }
 async function toggleSound() {
-  document.removeEventListener('pointerdown', unlockAnthem)
-  document.removeEventListener('keydown', unlockAnthem)
+  removeUnlock()
   if (!anthem.paused) {
     userPausedSound = true
     return anthem.pause()
   }
   userPausedSound = false
+  anthem.volume = 0.7
   try {
     await anthem.play()
+    markUnlocked()
   } catch (error) {
     if (error.name==='AbortError') return
     anthem.pause()
@@ -401,7 +418,7 @@ document.addEventListener('click',e=>{
       app.querySelector('.price').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
       break
     case 'checkout': checkout(); break
-    case 'reset': userPausedSound=true; anthem.pause(); anthem.currentTime=0; state=emptyState(); go(0); break
+    case 'reset': userPausedSound=true; removeUnlock(); anthem.pause(); anthem.currentTime=0; state=emptyState(); go(0); break
   }
 })
 render()
