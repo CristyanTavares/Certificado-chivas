@@ -38,9 +38,11 @@ const crest = '<img class="crest" src="assets/escudo.svg" alt="Club Deportivo Gu
 const arrow = svg('next')
 // Un solo audio fuera de #app para conservar la posición entre preguntas.
 const anthem = new Audio()
-anthem.preload = 'none'
+anthem.preload = 'auto'
 anthem.loop = true
+anthem.volume = 0.7
 anthem.src = campaign.anthem
+let userPausedSound = false
 
 function soundButton(home=false) {
   const label = anthem.paused ? 'Escuchar el himno de Chivas' : 'Pausar el himno de Chivas'
@@ -58,8 +60,30 @@ function syncSound() {
 anthem.addEventListener('play',syncSound)
 anthem.addEventListener('pause',syncSound)
 
+function unlockAnthem(event) {
+  if (event.target?.closest?.('[data-action="sound"]')) return
+  document.removeEventListener('pointerdown', unlockAnthem)
+  document.removeEventListener('keydown', unlockAnthem)
+  if (!userPausedSound && anthem.paused) anthem.play().catch(()=>{})
+}
+async function startAnthem() {
+  if (userPausedSound || !anthem.paused) return
+  try {
+    await anthem.play()
+  } catch (error) {
+    if (error.name !== 'NotAllowedError') return
+    document.addEventListener('pointerdown', unlockAnthem)
+    document.addEventListener('keydown', unlockAnthem)
+  }
+}
 async function toggleSound() {
-  if (!anthem.paused) return anthem.pause()
+  document.removeEventListener('pointerdown', unlockAnthem)
+  document.removeEventListener('keydown', unlockAnthem)
+  if (!anthem.paused) {
+    userPausedSound = true
+    return anthem.pause()
+  }
+  userPausedSound = false
   try {
     await anthem.play()
   } catch (error) {
@@ -377,7 +401,8 @@ document.addEventListener('click',e=>{
       app.querySelector('.price').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
       break
     case 'checkout': checkout(); break
-    case 'reset': anthem.pause(); anthem.currentTime=0; state=emptyState(); go(0); break
+    case 'reset': userPausedSound=true; anthem.pause(); anthem.currentTime=0; state=emptyState(); go(0); break
   }
 })
 render()
+startAnthem()
