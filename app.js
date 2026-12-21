@@ -1,0 +1,403 @@
+import { certificate, wallpaper, models } from './certificate.js'
+import { questions } from './content.js'
+import { campaign } from './campaign.js'
+import { penalty, shoot } from './penalty.js'
+
+const app = document.querySelector('#app')
+const modal = document.querySelector('#modal')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const key = 'adn-rojiblanco-v1'
+const demo = !campaign.checkout || !campaign.orders
+const labels = ['', 'Pregunta 1 de 3','Pregunta 2 de 3','Pregunta 3 de 3','Tu resultado','Elige tu modelo','Tu oferta']
+const discount = Math.round(100*(1-campaign.offer/campaign.regular))
+const money = price => '$'+price.toLocaleString('es-MX')+' MXN'
+const icon = {
+  next: '<path d="M4 12h16m-7-7 7 7-7 7"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  zoom: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  check: '<path d="M4 12l5 5L20 6"/>',
+  sound: '<path d="M3 9h4l5-5v16l-5-5H3ZM16 8q3 4 0 8m3-11q6 7 0 14"/>',
+  silent: '<path d="M3 9h4l5-5v16l-5-5H3Zm13 1 5 5m0-5-5 5"/>'
+}
+function svg(id) {
+  return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon[id]}</svg>`
+}
+function emptyState() {
+  return {step:0, answers:[], name:'', model:null, sound:false, redeemed:0,
+    date:new Date().toLocaleDateString('es-MX',{timeZone:'America/Mexico_City',day:'2-digit',month:'2-digit',year:'numeric'}),
+    serial:'RJ-'+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0')}
+}
+let state = emptyState()
+try { Object.assign(state, JSON.parse(sessionStorage.getItem(key))) } catch {}
+function save() {
+  try { sessionStorage.setItem(key, JSON.stringify(state)) } catch {}
+}
+const selected = () => state.answers.map((id,i) => questions[i].options[id])
+const crest = '<img class="crest" src="assets/escudo.svg" alt="Club Deportivo Guadalajara">'
+const arrow = svg('next')
+let audio
+function play(win=false) {
+  if (!state.sound || !window.AudioContext) return
+  audio ??= new AudioContext()
+  audio.resume()
+  const start = audio.currentTime
+  const notes = win ? [392,523,659,784,659,784] : [523,659]
+  notes.forEach((frequency,i) => {
+    const tone = audio.createOscillator()
+    const gain = audio.createGain()
+    const t = start+i*.09
+    tone.frequency.value = frequency
+    tone.connect(gain).connect(audio.destination)
+    gain.gain.setValueAtTime(.08,t)
+    gain.gain.exponentialRampToValueAtTime(.001,t+.28)
+    tone.start(t)
+    tone.stop(t+.29)
+  })
+}
+function celebrate() {
+  if (reduced.matches) return
+  const host = modal.open ? modal : document.body
+  for (let i=0;i<55;i++) {
+    const bit = document.createElement('i')
+    bit.className = 'confetti'
+    bit.style.background = ['#f83d4c','#ffda66','#fff'][i%3]
+    bit.style.left = Math.random()*100+'%'
+    host.append(bit)
+    bit.animate([{transform:'translateY(0)'},{transform:`translate(${Math.random()*180-90}px,105vh) rotate(700deg)`}],
+      {duration:1500+Math.random()*1400,delay:Math.random()*400,fill:'both'}).finished.then(()=>bit.remove())
+  }
+}
+function landing() {
+  return `<section class="landing">
+    ${crest}
+    <div class="edition"><span>Edición conmemorativa 2026</span></div>
+    <h1><span>ADN</span> <strong>ROJIBLANCO</strong></h1>
+    <p class="motto">Chivas es más que mi equipo.<br>Es parte de quien soy.</p>
+    <div class="fan" role="img" aria-label="Certificados personalizados de Chivahermano">
+      ${[1,2,0].map(i => `<img src="assets/cover${i}.webp" class="card c${i}" alt="" width="960" height="640">`).join('')}
+    </div>
+    <p class="intro">Responde 3 preguntas rápidas, descubre tu <b>ADN Rojiblanco</b> y mira tu certificado exclusivo de Chivahermano con tu nombre.</p>
+    <button class="primary start" data-action="start">Hacer el test gratis ${arrow}</button>
+    <small class="time">${svg('clock')} 3 preguntas <span>•</span> Menos de 1 minuto</small>
+  </section>`
+}
+function header() {
+  return `<header>
+    <button class="square" data-action="back" aria-label="Volver">${svg('back')}</button>
+    <div class="progress"><b>${labels[state.step]}</b>
+    <div class="track" role="progressbar" aria-label="Avance" aria-valuenow="${state.step}" aria-valuemax="6"><i style="width:${100*state.step/6}%"></i></div></div>
+    <button class="square" data-action="sound" aria-label="Sonido" aria-pressed="${state.sound}">${svg(state.sound?'sound':'silent')}</button>
+  </header>`
+}
+function question() {
+  const q = questions[state.step-1]
+  return `<section class="question">
+    ${q.image?`<img src="assets/${q.image}.webp" class="photo" alt="">`:crest}
+    <h2>${q.title}</h2>
+    <p class="subtitle">${q.subtitle}</p>
+    <div class="answers">${q.options.map(([emoji,text],i)=>`
+      <button class="answer ${state.answers[state.step-1]===i?'chosen':''}" data-answer="${i}">
+        <span aria-hidden="true">${emoji}</span>${text}<i>${svg('check')}</i>
+      </button>`).join('')}
+    </div></section>`
+}
+function result() {
+  const a = selected()
+  return `<section class="result">
+    ${crest}
+    <h2>Chivahermano <em>${a[0][4]}</em></h2>
+    <p class="profile">${a[0][3]} ${a[1][3]}<br>Tu lema es “${a[2][1]}”</p>
+    <ul class="attributes">${a.map((answer,i)=>`<li><span aria-hidden="true">${answer[0]}</span><small>${questions[i].attribute}</small>${answer[2]}</li>`).join('')}</ul>
+    <form id="customize" novalidate>
+      <div class="name-box">
+        <label for="name">¿Qué nombre quieres en tu certificado?</label>
+        <input id="name" maxlength="50" autocomplete="name" autocapitalize="words" placeholder="Escribe tu nombre completo" aria-describedby="error">
+        <p id="error" role="alert"></p>
+        <small>Elige entre 4 modelos exclusivos en el siguiente paso.</small>
+      </div>
+      <button class="primary">Personalizar mi certificado ${arrow}</button>
+    </form></section>`
+}
+function preview(i) {
+  return `<canvas width="900" height="600" data-model="${i}" aria-label="Certificado ${models[i][0]}"></canvas>`
+}
+function gallery() {
+  const recommended = [0,2,1,3][state.answers[0]]
+  return `<section class="gallery">
+    <h2>Una pasión. Cuatro formas de hacerla eterna.</h2>
+    <p class="subtitle">Elige el modelo que más va contigo. Toca la lupa para verlo de cerca.</p>
+    <div class="models">${models.map(([title,desc],i)=>`
+      <div class="model">
+        ${recommended===i?'<span class="tag">Ideal para ti</span>':''}
+        <button data-select="${i}" aria-pressed="${state.model===i}">
+          ${preview(i)}<span class="details"><span><b>${title}</b><small>${desc}</small></span><i>${svg('check')}</i></span>
+        </button>
+        <button data-zoom="${i}" class="square" aria-label="Ampliar ${title}">${svg('zoom')}</button>
+      </div>`).join('')}
+    </div>
+    <div class="sticky"><button data-action="continue" class="primary"></button></div></section>`
+}
+function updateChoice() {
+  const button = app.querySelector('[data-action="continue"]')
+  button.disabled = state.model===null
+  button.innerHTML = button.disabled?'Elige un modelo': 'Continuar con '+models[state.model][0]+' '+arrow
+  app.querySelectorAll('[data-select]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.select)===state.model))
+}
+function drawPreviews(host) {
+  for (const canvas of host.querySelectorAll('canvas[data-model]')) {
+    certificate(canvas,Number(canvas.dataset.model),state.name,state.serial,state.date,host===modal?2100:1200)
+      .catch(()=>{ canvas.replaceWith('No se pudo cargar el certificado. Recarga la página para volver a intentarlo.') })
+  }
+}
+function openModal(content, type) {
+  modal.className = type
+  modal.innerHTML = content
+  modal.setAttribute('aria-labelledby','modal-title')
+  if(!modal.open) modal.showModal()
+  modal.querySelector('button')?.focus({preventScroll:true})
+  drawPreviews(modal)
+}
+function zoom(i) {
+  openModal(`<button class="square close" data-action="close" aria-label="Cerrar">${svg('close')}</button>
+    <h2 id="modal-title">${models[i][0]}</h2>${preview(i)}
+    <button class="primary" data-accept="${i}">Continuar con este modelo ${arrow}</button>
+    <button class="link" data-action="close">Ver otros modelos</button>`,'zoom')
+}
+function prize() {
+  openModal(`<div class="prize">
+    <h2 id="modal-title">¡GOLAZO!</h2>
+    <p>Ganaste un premio por tu penal</p>
+    <ul><li>🏷️ <span>${discount}% de descuento<small>En tu certificado personalizado</small></span></li>
+      <li>🎁 <span>Bono sorpresa<small>Descúbrelo al recibir tu certificado</small></span></li></ul>
+    <button class="primary" data-action="redeem">Canjear mi premio ${arrow}</button>
+  </div>`,'game')
+  celebrate()
+}
+const remaining = () => state.redeemed+17*60000-Date.now()
+function offer() {
+  const raffle = campaign.giveaway
+  return `<section class="offer">
+    ${preview(state.model)}
+    <h2>¡Felicidades, Chivahermano!<em>Tu certificado está listo</em></h2>
+    <div class="price">
+      <div>De <s>${money(campaign.regular)}</s> a solo</div>
+      <strong>${money(campaign.offer)}</strong>
+      <b>${discount}% de descuento · Pago único</b>
+    </div>
+    <div class="timer"></div>
+    <div class="benefits">
+      <h3>¿Qué incluye?</h3>
+      <ul><li>Tu certificado con el nombre que elegiste.</li>
+      <li>Archivo digital listo para imprimir y enmarcar.</li>
+      <li>Folio conmemorativo individual.</li>
+      <li class="bonus">Un bono sorpresa por tu gol.</li></ul>
+      ${raffle?`<h3>${raffle.title}</h3><ul>${raffle.prizes.map(item=>'<li>'+item+'</li>').join('')}</ul>
+        <a href="${raffle.rules}" target="_blank" rel="noopener">Ver bases del sorteo</a>`:''}
+    </div>
+    <button class="primary" data-action="checkout">Recibir mi certificado ${arrow}</button>
+    <small>${demo?'Demostración · Sin cargos ni pagos reales':'Pago seguro · Entrega digital'}</small>
+    <button class="link" data-action="back">Elegir otro modelo</button>
+    <footer>Producto digital conmemorativo e independiente, sin afiliación oficial con el Club Deportivo Guadalajara.</footer>
+    <button class="link" data-action="reset">Volver a hacer el test</button>
+  </section>`
+}
+function tick() {
+  const container = app.querySelector('.timer')
+  const ms = remaining()
+  const extra = ms <= 5*60000
+  const seconds = Math.ceil((extra?ms:ms-5*60000)/1000)
+  const pad = x=>String(x).padStart(2,'0')
+  container.innerHTML = ms>0 ? `<b>🎁 ${extra?'¡Tienes 5 minutos extra!':'Ganaste un bono sorpresa'}</b>
+    Tu bono vence en <strong>${pad(Math.floor(seconds/60))}:${pad(seconds%60)}</strong>`:
+    'Terminó el tiempo del bono. Tu descuento sigue vigente.'
+  app.querySelector('.bonus').hidden = ms<=0
+}
+function download(button,canvas,name) {
+  canvas.toBlob(blob=>{
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name+'.png'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),30000)
+    button.disabled = false
+  })
+}
+async function getFile(button) {
+  button.disabled=true
+  const bonus = button.dataset.action==='wallpaper'
+  const canvas = document.createElement('canvas')
+  try {
+    if (bonus) await wallpaper(canvas,state.name)
+    else await certificate(canvas,state.model,state.name,state.serial,state.date,3000)
+    download(button, canvas, bonus?'fondo-rojiblanco':'certificado-'+state.serial)
+  } catch {
+    button.disabled=false
+    modal.querySelector('[role=status]').textContent='La descarga falló. Inténtalo de nuevo.'
+  }
+}
+async function checkout() {
+  if(demo) {
+    openModal(`<button data-action="close" class="square close" aria-label="Cerrar">${svg('close')}</button>
+      <h2 id="modal-title">¡Tu certificado está listo!</h2>
+      <p>Demostración gratuita. No se realizará ningún cobro.</p>
+      ${preview(state.model)}
+      <button class="primary" data-action="download">Descargar certificado</button>
+      ${remaining()>0?'<button class="link" data-action="wallpaper">🎁 Descargar mi fondo de pantalla</button>':''}
+      <p role="status"></p>
+      <button class="link" data-action="reset">Volver a hacer el test</button>`,'delivery')
+    return
+  }
+  const button = app.querySelector('[data-action="checkout"]')
+  button.disabled = true
+  try {
+    const response = await fetch(campaign.orders, {method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:state.name,model:state.model,answers:state.answers,serial:state.serial,redeemed:state.redeemed})})
+    if (!response.ok) throw new Error()
+    const {id} = await response.json()
+    const url = new URL(campaign.checkout)
+    if (url.protocol!=='https:' || !id) throw new Error()
+    url.searchParams.set('src',id)
+    for(const [key,value] of new URLSearchParams(location.search)) {
+      if (/^utm_(source|medium|campaign|content|term)$/.test(key)) url.searchParams.set(key,value)
+    }
+    location.assign(url)
+  } catch {
+    button.disabled = false
+    openModal('<h2 id="modal-title">No se pudo abrir el pago</h2><button class="link" data-action="close">Volver a intentarlo</button>','error')
+  }
+}
+let interval
+let pending
+function render() {
+  clearInterval(interval)
+  clearTimeout(pending)
+  if (modal.open) modal.close()
+  const step = state.step
+  document.body.classList.toggle('home',step===0)
+  app.innerHTML=step===0 ? landing() : header() + (step<4?question():step===4?result():step===5?gallery():offer())
+  if (step===4) app.querySelector('input').value = state.name
+  if (step===5) updateChoice()
+  if (step===6) {
+    if(!state.redeemed) openModal(penalty(),'game')
+    else {
+      tick()
+      interval = setInterval(tick,1000)
+    }
+  }
+  drawPreviews(app)
+  window.scrollTo(0,0)
+  if (!modal.open) {
+    const title = app.querySelector('h1,h2')
+    title.tabIndex=-1
+    title.focus({preventScroll:true})
+  }
+}
+function go(step) {
+  state.step=step
+  save()
+  render()
+}
+function transition(step) {
+  if (reduced.matches) return go(step)
+  if (modal.open) modal.close()
+  const revealing = step===4
+  const phrases = revealing ? selected().map((a,i)=>questions[i].attribute+' · '+a[2]) :
+    ['Personalizando tu certificado…','Registrando tu ADN rojiblanco…','Preparando tu sorpresa…']
+  app.innerHTML = `<section class="loading" role="status">
+    <div class="ring">${crest}</div>
+    <h2>${revealing?'Descubriendo tu ADN rojiblanco':'Preparando tu certificado'}</h2>
+    <p></p></section>`
+  window.scrollTo(0,0)
+  app.querySelector('p').textContent=phrases[0]
+  let i=0
+  interval = setInterval(()=>{
+    if (++i<phrases.length) app.querySelector('p').textContent=phrases[i]
+    else { go(step); if(revealing){play(true); celebrate()} }
+  },800)
+}
+function answer(button) {
+  const index = state.step-1
+  const id = Number(button.dataset.answer)
+  app.querySelectorAll('.answer').forEach(b=>{
+    b.disabled = true
+    b.classList.toggle('chosen',b===button)
+  })
+  app.querySelector('.progress b').textContent='✓ '+questions[index].options[id][2]
+  state.answers[index]=id
+  play()
+  pending=setTimeout(()=>index===2?transition(4):go(state.step+1),reduced.matches?0:460)
+}
+app.addEventListener('submit',e=>{
+  e.preventDefault()
+  const input = app.querySelector('#name')
+  const name = input.value.normalize('NFC').trim().replace(/\s+/g,' ')
+  if (!/^[\p{L}\p{M} .’'-]+$/u.test(name) || (name.match(/\p{L}/gu)||[]).length<2) {
+    input.setAttribute('aria-invalid','true')
+    app.querySelector('#error').textContent='Usa al menos dos letras, sin números ni símbolos especiales.'
+    input.focus()
+    return
+  }
+  state.name=name
+  go(5)
+})
+app.addEventListener('input', e=>{
+  app.querySelector('#error').textContent=''
+  e.target.removeAttribute('aria-invalid')
+  state.name=e.target.value
+  save()
+})
+modal.addEventListener('cancel',e=>{
+  if(modal.classList.contains('game')) {
+    e.preventDefault()
+    go(5)
+  }
+})
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button')
+  if(!button || button.disabled) return
+  const data=button.dataset
+  if ('answer' in data) return answer(button)
+  if ('select' in data) {
+    state.model=Number(data.select)
+    save()
+    updateChoice()
+    play()
+  }
+  if ('zoom' in data) return zoom(Number(data.zoom))
+  if ('accept' in data) {
+    state.model=Number(data.accept)
+    save()
+    return transition(6)
+  }
+  if ('kick' in data) {
+    shoot(modal.querySelector('.pitch'),Number(data.kick))
+    modal.querySelector('[role=status]').textContent='¡Gooooool!'
+    play(true)
+    pending = setTimeout(prize,reduced.matches?0:1300)
+  }
+  switch(data.action) {
+    case 'start': go(1); break
+    case 'back': go(state.step-1); break
+    case 'sound':
+      state.sound=!state.sound
+      button.innerHTML=svg(state.sound?'sound':'silent')
+      button.setAttribute('aria-pressed',state.sound)
+      play()
+      save()
+      break
+    case 'continue': transition(6); break
+    case 'close': modal.close(); break
+    case 'redeem':
+      state.redeemed=Date.now()
+      go(6)
+      app.querySelector('.price').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
+      break
+    case 'checkout': checkout(); break
+    case 'download': case 'wallpaper': getFile(button); break
+    case 'reset': state=emptyState(); go(0); break
+  }
+})
+render()
