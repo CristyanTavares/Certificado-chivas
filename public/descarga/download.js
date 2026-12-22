@@ -260,7 +260,7 @@ model.onchange=preview
 custom.onsubmit=e=>{e.preventDefault();download(false)}
 $('#bonus').onclick=()=>download(true)
 $('#again').onclick=()=>{
-  if(demo){location.assign('/');return}
+  if(demo){window.location.href='/'+window.location.search;return}
   revision++
   images={}
   granted=[]

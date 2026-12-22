@@ -274,18 +274,23 @@ function tick() {
     'Terminó el tiempo del bono. Tu descuento sigue vigente.'
   app.querySelector('.bonus').hidden = ms<=0
 }
+function redirectWithParams(target) {
+  const url = new URL(target, window.location.href)
+  const params = new URLSearchParams(window.location.search)
+  for (const [param, value] of params) {
+    if (!url.searchParams.has(param)) url.searchParams.append(param, value)
+  }
+  window.location.href = url.toString()
+}
 function checkout() {
   if(isDemo()) {
-    location.assign('/descarga/?demo=1&solo=1')
+    redirectWithParams('/descarga/?demo=1&solo=1')
     return
   }
   try {
     const url = new URL(campaign.checkout)
     if (url.protocol!=='https:') throw new Error()
-    for(const [key,value] of new URLSearchParams(location.search)) {
-      if (/^utm_(source|medium|campaign|content|term)$/.test(key)) url.searchParams.set(key,value)
-    }
-    location.assign(url)
+    redirectWithParams(url.toString())
   } catch {
     openModal('<h2 id="modal-title">No se pudo abrir el pago</h2><button class="link" data-action="close">Volver a intentarlo</button>','error')
   }
