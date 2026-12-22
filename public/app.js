@@ -274,6 +274,7 @@ function tick() {
     'Terminó el tiempo del bono. Tu descuento sigue vigente.'
   app.querySelector('.bonus').hidden = ms<=0
 }
+let redirecting = false
 function redirectWithParams(target) {
   const url = new URL(target, window.location.href)
   const params = new URLSearchParams(window.location.search)
@@ -282,19 +283,50 @@ function redirectWithParams(target) {
   }
   window.location.href = url.toString()
 }
-function checkout() {
+function trackInitiateCheckout() {
+  if (typeof window.fbq !== 'function') return false
+  try {
+    window.fbq('track', 'InitiateCheckout', {
+      value: campaign.offer,
+      currency: 'MXN',
+      content_name: models[state.model]?.[0] || 'Certificado ADN Rojiblanco',
+      content_type: 'product',
+      num_items: 1
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+function checkout(button) {
+  if (redirecting) return
   if(isDemo()) {
+    redirecting = true
     redirectWithParams('/descarga/?demo=1&solo=1')
     return
   }
   try {
     const url = new URL(campaign.checkout)
     if (url.protocol!=='https:') throw new Error()
-    redirectWithParams(url.toString())
+    redirecting = true
+    if (button) button.disabled = true
+    const target = url.toString()
+    if (trackInitiateCheckout()) {
+      setTimeout(() => redirectWithParams(target), 300)
+    } else {
+      redirectWithParams(target)
+    }
   } catch {
+    redirecting = false
+    if (button) button.disabled = false
     openModal('<h2 id="modal-title">No se pudo abrir el pago</h2><button class="link" data-action="close">Volver a intentarlo</button>','error')
   }
 }
+window.addEventListener('pageshow', () => {
+  redirecting = false
+  const button = app.querySelector('[data-action="checkout"]')
+  if (button) button.disabled = false
+})
 let interval
 let pending
 function render() {
@@ -422,7 +454,7 @@ document.addEventListener('click',e=>{
       go(6)
       app.querySelector('.price').scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
       break
-    case 'checkout': checkout(); break
+    case 'checkout': checkout(button); break
     case 'reset': userPausedSound=true; removeUnlock(); anthem.pause(); anthem.currentTime=0; state=emptyState(); go(0); break
   }
 })
