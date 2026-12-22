@@ -5,13 +5,14 @@ const offers = ['CLASICO','REBANO','PASION','CORAZON']
 
 export function settings(env) {
   const ids=['CERTIFICADO','COLECCION','CREDENCIAL'].map(key=>env['HOTMART_'+key]?.trim() || '')
+  const singleOffer=env.HOTMART_OFERTA_UNICA?.trim() || ''
   const codes=offers.map(key=>env['HOTMART_OFERTA_'+key]?.trim() || '')
   const basic=env.HOTMART_BASIC?.trim().replace(/^Basic\s+/i,'')
   const unique=list=>new Set(list.filter(Boolean)).size===list.filter(Boolean).length
   if (!basic || !env.HOTMART_CLIENT_ID || !env.HOTMART_CLIENT_SECRET ||
-      !ids[0] || !codes.some(Boolean) || !unique(ids) || !unique(codes) ||
+      !ids[0] || (!singleOffer && (!codes.some(Boolean) || !unique(codes))) || !unique(ids) ||
       ids.some(id=>id && !/^\d+$/.test(id))) return null
-  return {ids,codes,basic,clientId:env.HOTMART_CLIENT_ID,secret:env.HOTMART_CLIENT_SECRET}
+  return {ids,codes,singleOffer,basic,clientId:env.HOTMART_CLIENT_ID,secret:env.HOTMART_CLIENT_SECRET}
 }
 
 function productIndex(config,sale) {
@@ -20,6 +21,8 @@ function productIndex(config,sale) {
   if (id===config.ids[1]) return 4
   if (id===config.ids[2]) return 5
   const code=sale.purchase?.offer?.code
+  // A oferta única substitui os códigos antigos e dá acesso aos quatro modelos.
+  if(config.singleOffer)return id===config.ids[0] && code===config.singleOffer ? 0 : -1
   return id===config.ids[0] && code ? config.codes.indexOf(code) : -1
 }
 
@@ -58,7 +61,8 @@ export async function verify(config,transaction,email){
 
   // Cada adicional pode ter seu próprio HP. Libere apenas compras aprovadas
   // da mesma conta identificada pela transação e pelo e-mail.
-  const products = new Set([index(order)])
+  const primary=index(order)
+  const products = new Set(config.singleOffer && primary===0 ? [0,1,2,3] : [primary])
   let partial = false
   if(config.ids[1] || config.ids[2]){
     try {

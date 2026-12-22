@@ -15,8 +15,10 @@ const buyer={email,ucode:'buyer-1'}
 const sale=(id=101,code=codes[0],status='APPROVED',hp=transaction)=>({
   product:{id},buyer,purchase:{status,transaction:hp,offer:{code}}
 })
-async function run(t,order,other=[],body={email,transaction}){
-  Object.assign(process.env,env)
+async function run(t,order,other=[],body={email,transaction},overrides={}){
+  const previous=process.env
+  process.env={...env,...overrides}
+  t.after(()=>{process.env=previous})
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     const dest=new URL(url)
     if(dest.pathname.endsWith('/oauth/token')){
@@ -82,3 +84,29 @@ test('Falha na consulta adicional conserva apenas o item confirmado',async t=>{
   assert.equal(r.data.partial,true)
   assert.deepEqual(r.data.products,[0])
 })
+
+const single={
+  HOTMART_CERTIFICADO:'9364201', HOTMART_OFERTA_UNICA:'2bj9aaca',
+  HOTMART_CREDENCIAL:'', HOTMART_COLECCION:'',
+  HOTMART_OFERTA_CLASICO:'', HOTMART_OFERTA_REBANO:'',
+  HOTMART_OFERTA_PASION:'', HOTMART_OFERTA_CORAZON:''
+}
+test('Oferta única libera os quatro modelos individuais e o fundo, sem adicionais',async t=>{
+  const r=await run(t,sale(9364201,'2bj9aaca'),null,undefined,single)
+  assert.equal(r.code,200)
+  assert.deepEqual(r.data.products,[0,1,2,3])
+  assert.deepEqual(Object.keys(r.data.images),['0','1','2','3','6'])
+  assert.equal(r.data.partial,false)
+  assert.ok(Buffer.byteLength(JSON.stringify(r.data))<4500000)
+})
+for(const [kind,order] of Object.entries({
+  produto:sale(101,'2bj9aaca'), oferta:sale(9364201,'abc'),
+  pendente:sale(9364201,'2bj9aaca','PENDING'), reembolso:sale(9364201,'2bj9aaca','REFUNDED'),
+  email:{...sale(9364201,'2bj9aaca'),buyer:{email:'outro@example.com'}}
+})){
+  test('Oferta única recusa '+kind+' mesmo com código legado configurado',async t=>{
+    const r=await run(t,order,[],undefined,{...single,HOTMART_OFERTA_CLASICO:'abc'})
+    assert.equal(r.code,403)
+    assert.deepEqual(r.data,{error:'unconfirmed'})
+  })
+}

@@ -1,8 +1,8 @@
 export const campaign = {
   regular: 98,
   offer: 49,
-  // Links de 4 ofertas do mesmo produto, em ordem Clásico, Rebaño, Pasión, De corazón. Vazio mantém a demonstração.
-  checkout: ['', '', '', ''],
+  // Os quatro modelos usam a mesma oferta. String vazia mantém a demonstração.
+  checkout: 'https://pay.hotmart.com/F109109467O?off=2bj9aaca',
   anthem: 'assets/himno-chivas.mp3',
   video: 'https://media.tenor.com/qDJ-rEhxrc4AAAPo/dealwithit-chicharito.mp4',
   giveaway: null

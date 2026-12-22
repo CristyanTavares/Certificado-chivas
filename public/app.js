@@ -7,7 +7,7 @@ const app = document.querySelector('#app')
 const modal = document.querySelector('#modal')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const key = 'adn-rojiblanco-v1'
-const isDemo = () => !campaign.checkout[state.model]
+const isDemo = () => !campaign.checkout
 const labels = ['', 'Pregunta 1 de 3','Pregunta 2 de 3','Pregunta 3 de 3','Tu resultado','Elige tu modelo','Tu oferta']
 const discount = Math.round(100*(1-campaign.offer/campaign.regular))
 const money = price => '$'+price.toLocaleString('es-MX')+' MXN'
@@ -250,7 +250,7 @@ function offer() {
     <div class="benefits">
       <h3>¿Qué incluye?</h3>
       <ul><li>Certificado en PDF sin marca de agua.</li>
-      <li>Después del pago, elige tu modelo y vuelve a escribir tu nombre para descargarlo.</li>
+      <li>Tu compra incluye los cuatro modelos. Al volver en esta pestaña, verás primero el que elegiste.</li>
       <li>Folio conmemorativo individual.</li>
       <li class="bonus">Un bono sorpresa por tu gol.</li></ul>
       ${raffle?`<h3>${raffle.title}</h3><ul>${raffle.prizes.map(item=>'<li>'+item+'</li>').join('')}</ul>
@@ -280,7 +280,7 @@ function checkout() {
     return
   }
   try {
-    const url = new URL(campaign.checkout[state.model])
+    const url = new URL(campaign.checkout)
     if (url.protocol!=='https:') throw new Error()
     for(const [key,value] of new URLSearchParams(location.search)) {
       if (/^utm_(source|medium|campaign|content|term)$/.test(key)) url.searchParams.set(key,value)

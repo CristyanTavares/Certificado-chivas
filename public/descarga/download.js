@@ -82,7 +82,8 @@ function openEditor(result){
     tabs.append(button)
   }
   tabs.hidden=granted.length===1
-  choose(granted[0])
+  // A escolha do quiz define a prévia inicial, nunca a autorização de acesso.
+  choose(granted.includes(quiz.model) ? quiz.model : granted[0])
   $('#headline').focus({preventScroll:true})
   window.scrollTo(0,0)
 }
